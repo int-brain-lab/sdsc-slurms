@@ -15,7 +15,6 @@ $OUTPUT_ROOT/                     # /mnt/home/owinter/ceph/ea/denoised_lfp (over
     lf_compressed_v05_a2p5_fine.h5     fine    (ε=100, α=2.5)
     lf_resampled_car_cadzow_v05.npy    Cadzow checkpoint, archived once every tier is done (~1.4 GB)
     channel_labels.npy                 bad-channel labels from detect_bad_channels.py
-    lf_compressed_v0{3,4}_*.h5         earlier releases, left in place
     <pid>_compress.error               traceback on failure (absent on success)
 ```
 
@@ -130,7 +129,7 @@ Upload the **labelled** archives straight from ceph with `publish.sbatch` (AWS C
 root of `ibl-agent-data/` next to the v03 BWM files (not a `bwm/` subfolder); the full
 ephys-atlas cohort goes to the private bucket. Set `VERSION` in the script. Earlier releases
 stay on S3 next to the new one, to reproduce past results (`s3 sync` without `--delete` never
-removes files).
+removes files); they are only there, the v03/v04 files were removed from ceph on 2026-11-17.
 
 ```bash
 cd ~/Documents/sdsc-slurms/2026-06-lfpack
@@ -152,9 +151,14 @@ Release notes, one line per change of the data (rationale and benchmarks in olic
 - **v05** — Cadzow only: removes the CSD seams at the Cadzow window boundaries and halves the
   bad-channel lines; sizes per tier within ±5 %, SNR against the denoised input −2 dB
   (`analyses/2026-10-lfpack-v05`). Archives record their provenance (`LFPackReader.provenance`).
-  1,097 of 1,099 PIDs: 4037a618-e6ba-4142-a6d2-3e32ef25fd1b and 46630957-63fd-4d0d-a2ba-8766f0796db8 have
-  all 384 channels labelled bad, which hangs ibl-neuropixel 1.14 `_fill_grid`; their v04 archives
-  were empty (~110 kB, CR > 10,000). No sync knots for 1e176f17, 4b93a168, 701026df, eedba3b6
+  1,099 PIDs. 4037a618-e6ba-4142-a6d2-3e32ef25fd1b and 46630957-63fd-4d0d-a2ba-8766f0796db8 (both
+  recorded with the same 3A probe, 641251515, whose noise floor sits above the LF noisy threshold
+  `psd_hf` 1.4 uV²/Hz on every channel) had all 384 channels labelled bad, which hangs
+  ibl-neuropixel 1.14 `_fill_grid`; their v04 archives were empty (~110 kB, CR > 10,000). They
+  were relabelled on 2026-11-17 with a probe-relative threshold (`relabel_relative_psd.py`,
+  noisy if `psd_hf` > max(1.4, 10 × median); 374 good, the 10 dead are the 3A reference sites,
+  previous labels in `channel_labels_absolute.npy`), compressed and added in a re-run of reduce,
+  attach and publish. No sync knots for 1e176f17, 4b93a168, 701026df, eedba3b6
   (no sync dataset on Alyx). bf96f6d6 had no `channel_labels.npy` (detection crashed): its
   `labels` attr was copied from the small tier into default/fine. Uploaded 2026-11-09 from the
   popeye login node (`bash publish.sbatch` in tmux, ~1.5 h, sizes checked against ceph).
