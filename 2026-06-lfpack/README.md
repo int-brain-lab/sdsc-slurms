@@ -142,7 +142,7 @@ from `popeye:ceph/ea/denoised_lfp/` (`--partial --append`, then compare md5 sums
 
 | release | BWM (public) | ephys-atlas (private) |
 |---|---|---|
-| v05 (2026-11-09; lfpack 1.2.0, ibl-neuropixel 1.14.0 Cadzow: full grid + shrinkage, NP1/NP2 routing, bad channels estimated by Cadzow; codec as v04) | small 10.1 · default 19.9 · fine 43.2 GB (697 PIDs) | small 15.0 · default 29.7 · fine 64.2 GB (1097 PIDs; CR 130 / 66 / 30) |
+| v05 (2026-11-09; lfpack 1.2.0, ibl-neuropixel 1.14.0 Cadzow: full grid + shrinkage, NP1/NP2 routing, bad channels estimated by Cadzow; codec as v04) | small 10.1 · default 20.0 · fine 43.4 GB (699 PIDs) | small 15.1 · default 29.8 · fine 64.4 GB (1099 PIDs; CR 130 / 66 / 30) |
 | v04 (2026-10-01; lfpack 1.0, ε = 100, m = 32, α = 14 / 7 / 2.5) | small 7.7 · default 14.9 · fine 31.9 GB | small 11.2 · default 21.5 · fine 46.1 GB |
 | v03 (deprecated) | mild 23.3 · default 15.6 · aggressive 8.1 GB | mild 34.2 · default 23.0 · aggressive 12.1 GB, in `aggregates/atlas/projects/ibl_neuropixel_brainwide_01/lfp_aggregates/` (the path `ephysatlas.data` reads) |
 
@@ -158,10 +158,12 @@ Release notes, one line per change of the data (rationale and benchmarks in olic
   were relabelled on 2026-11-17 with a probe-relative threshold (`relabel_relative_psd.py`,
   noisy if `psd_hf` > max(1.4, 10 × median); 374 good, the 10 dead are the 3A reference sites,
   previous labels in `channel_labels_absolute.npy`), compressed and added in a re-run of reduce,
-  attach and publish. No sync knots for 1e176f17, 4b93a168, 701026df, eedba3b6
-  (no sync dataset on Alyx). bf96f6d6 had no `channel_labels.npy` (detection crashed): its
-  `labels` attr was copied from the small tier into default/fine. Uploaded 2026-11-09 from the
-  popeye login node (`bash publish.sbatch` in tmux, ~1.5 h, sizes checked against ceph).
+  attach and publish. 1e176f17, 4b93a168, 701026df, eedba3b6 had no sync dataset on Alyx on
+  2026-11-09; the 2026-11-17 attach found them, so every PID now has sync knots.
+  bf96f6d6 had no `channel_labels.npy` (detection crashed): its `labels` attr was copied from
+  the small tier into default/fine. Uploaded 2026-11-09, then again 2026-11-17 with the two
+  PIDs (~50 min), from the popeye login node (`bash publish.sbatch` in tmux, sizes checked
+  against ceph).
 - **v04** — codec: lfpack 1.0 format 2, shared spatial basis m = 32, ε = 100, tiers set by α
   (`analyses/2026-06-lfp-compression-svd`).
 - **v03** — default / aggressive tiers (ε = 150, α = 28 / ε = 450, α = 96),
