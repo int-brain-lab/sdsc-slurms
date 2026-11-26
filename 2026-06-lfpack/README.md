@@ -127,9 +127,11 @@ Re-running `reduce.py` rewrites the merged archives without the labels: attach a
 Upload the **labelled** archives straight from ceph with `publish.sbatch` (AWS CLI in
 `~/.local/bin`, `ibl` profile in `~/.aws` on popeye). BWM goes to the public bucket, at the
 root of `ibl-agent-data/` next to the v03 BWM files (not a `bwm/` subfolder); the full
-ephys-atlas cohort goes to the private bucket. Set `VERSION` in the script. Earlier releases
-stay on S3 next to the new one, to reproduce past results (`s3 sync` without `--delete` never
-removes files); they are only there, the v03/v04 files were removed from ceph on 2026-11-17.
+ephys-atlas cohort goes to the public bucket too, in
+`aggregates/atlas/projects/ibl_neuropixel_brainwide_01/lfp_aggregates/` (the path `ephysatlas.data`
+reads). Set `VERSION` in the script. From v05 on, only the current ephys-atlas release is kept:
+the private copies (`resources/lfp/ephys-atlas/` and the v03/v04 files in `lfp_aggregates/`) are
+removed when v05 goes public (2026-11). The v03/v04 files were removed from ceph on 2026-11-17.
 
 ```bash
 cd ~/Documents/sdsc-slurms/2026-06-lfpack
@@ -140,7 +142,7 @@ sbatch --dependency=afterok:<attach job> publish.sbatch         # upload once at
 A local copy is no longer part of the release; to inspect archives on the laptop, rsync them
 from `popeye:ceph/ea/denoised_lfp/` (`--partial --append`, then compare md5 sums).
 
-| release | BWM (public) | ephys-atlas (private) |
+| release | BWM (public) | ephys-atlas (public from v05; v03/v04 private, deleted) |
 |---|---|---|
 | v05 (2026-11-09; lfpack 1.2.0, ibl-neuropixel 1.14.0 Cadzow: full grid + shrinkage, NP1/NP2 routing, bad channels estimated by Cadzow; codec as v04) | small 10.1 · default 20.0 · fine 43.4 GB (699 PIDs) | small 15.1 · default 29.8 · fine 64.4 GB (1099 PIDs; CR 130 / 66 / 30) |
 | v04 (2026-10-01; lfpack 1.0, ε = 100, m = 32, α = 14 / 7 / 2.5) | small 7.7 · default 14.9 · fine 31.9 GB | small 11.2 · default 21.5 · fine 46.1 GB |

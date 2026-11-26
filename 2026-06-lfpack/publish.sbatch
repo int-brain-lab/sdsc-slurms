@@ -11,7 +11,8 @@
 # Run after attach.sbatch (sbatch --dependency=afterok:<attach job> publish.sbatch).
 # Pass --dryrun first to list what would be uploaded.
 #   BWM (public):          ibl-brain-wide-map-public/resources/ibl-agent-data
-#   ephys-atlas (private): ibl-brain-wide-map-private/resources/lfp/ephys-atlas
+#   ephys-atlas (public):  ibl-brain-wide-map-public/aggregates/atlas/projects/ibl_neuropixel_brainwide_01/lfp_aggregates
+#                          (the path ephysatlas.data reads)
 
 VERSION=v05
 OUTPUT_ROOT=/mnt/home/owinter/ceph/ea/denoised_lfp
@@ -20,5 +21,5 @@ AWS="$HOME/.local/bin/aws --profile ibl"
 set -e
 $AWS s3 sync $OUTPUT_ROOT s3://ibl-brain-wide-map-public/resources/ibl-agent-data \
   --exclude '*' --include "lf_compressed_${VERSION}_*_all_bwm.h5" --no-progress "$@"
-$AWS s3 sync $OUTPUT_ROOT s3://ibl-brain-wide-map-private/resources/lfp/ephys-atlas \
+$AWS s3 sync $OUTPUT_ROOT s3://ibl-brain-wide-map-public/aggregates/atlas/projects/ibl_neuropixel_brainwide_01/lfp_aggregates \
   --exclude '*' --include "lf_compressed_${VERSION}_*_all.h5" --no-progress "$@"
