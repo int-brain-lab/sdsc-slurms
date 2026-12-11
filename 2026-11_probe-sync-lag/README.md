@@ -34,7 +34,14 @@ python sync_lag.py --step aggregate        # extract.pqt, wheel.pqt, lists the e
 python decoding.py --stage                 # login node: BWM trials table (saturation flags) from AWS
 sbatch decoding.sbatch                     # 3 full nodes, 544 tasks (408 BWM + 136 pLeft), needs extract
 python decoding.py --aggregate             # decode.pqt
+python register.py [--pids ...]            # dry run: checks and registration payloads
+python register.py --pids <pid> --commit   # as datauser: new default revision 2026-12-14 on Alyx + Flatiron copy
 ```
+`register.py` checks each pid (sync fit QC, shift = −k × 0.5 s, `spikes.times` and `spikes.samples` in the same
+revision), stages the files under `/mnt/home/owinter/ceph/sync_lag_patch`, registers them with `SDSCPatcher` (forced
+into `#2026-12-14#` as the older revisions are protected) and logs the datasets to `register.pqt`. The release and the
+DataNotice are in iblalyx: `releases/2026_Q4_IBL_et_al_probe_sync_lag.py`,
+`scripts/data_notices/2026-12-14_probe_sync_lag.py`.
 Every step skips what is done (`--overwrite` to recompute), failed pids leave `<step>.error`.
 
 ## Checks
