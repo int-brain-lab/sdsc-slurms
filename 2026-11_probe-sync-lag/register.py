@@ -27,7 +27,7 @@ Files without an Alyx record (probes never synced) are registered as new dataset
 
     python register.py --step stage --pids c893c0a3-5597-49cf-baa1-60efdfdef542       # popeye
     python register.py --step register --pids c893c0a3-5597-49cf-baa1-60efdfdef542    # SDSC host, dry run
-    python register.py --step register --pids c893c0a3-5597-49cf-baa1-60efdfdef542 --commit
+    python register.py --step register --pids c893c0a3-5597-49cf-baa1-60efdfdef542 --commit --created-by olivier
 """
 
 import argparse
@@ -147,8 +147,11 @@ def stage(pids=None):
     print(f"{staged.pid.nunique()} pids staged, {len(excluded)} excluded in this run")
 
 
-def register(pids=None, commit=False):
-    """Register and copy to Flatiron the staged files, one call per session, update `register.pqt`."""
+def register(pids=None, commit=False, created_by=None):
+    """Register and copy to Flatiron the staged files, one call per session, update `register.pqt`.
+
+    `created_by` is the Alyx user the datasets are attributed to, default the user of the ONE token.
+    """
     from ibllib import __version__ as ibllib_version
     from ibllib.oneibl.patcher import SDSCPatcher
 
@@ -167,10 +170,12 @@ def register(pids=None, commit=False):
         assert all(f.exists() for f in file_list), f"{eid}: missing staged files"
         if not commit:
             # dry registration returns the POST data, one per session
-            payload = patcher.register_dataset(file_list, dry=True, force=True, versions=ibllib_version)[0]
+            payload = patcher.register_dataset(file_list, dry=True, force=True, versions=ibllib_version, created_by=created_by)[0]
             print(eid, *payload["filenames"], sep="\n  ")
             continue
-        response = patcher.patch_dataset(file_list, dry=False, force=True, default=True, versions=ibllib_version)
+        response = patcher.patch_dataset(
+            file_list, dry=False, force=True, default=True, versions=ibllib_version, created_by=created_by
+        )
         rows = [
             {"pid": r.pid, "eid": eid, "collection": re.sub(r"/#[^/]+#$", "", d["collection"]), "name": d["name"],
              "dataset_id": d["id"], "revision": d["revision"], "default": d["default"]}
@@ -187,8 +192,9 @@ if __name__ == "__main__":
     parser.add_argument("--step", choices=["stage", "register"], required=True)
     parser.add_argument("--pids", nargs="*", help="subset of pids, default all of pids.csv")
     parser.add_argument("--commit", action="store_true", help="register: register and copy, otherwise dry run")
+    parser.add_argument("--created-by", help="register: Alyx user the datasets are attributed to")
     args = parser.parse_args()
     if args.step == "stage":
         stage(pids=args.pids)
     else:
-        register(pids=args.pids, commit=args.commit)
+        register(pids=args.pids, commit=args.commit, created_by=args.created_by)
