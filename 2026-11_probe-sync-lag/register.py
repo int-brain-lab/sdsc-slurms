@@ -13,7 +13,8 @@ The Flatiron data is owned by `ibl` and written as datauser from the SDSC host, 
   tree `STAGE/<lab>/Subjects/<subject>/<date>/<number>/<collection>/#REVISION#/` in quarantine, and lists them in
   `STAGE/staged.pqt`. Pids that fail a check are listed in `STAGE/excluded.pqt` and not staged.
 - `--step register`, on the SDSC host as datauser: registers the staged files of each session with `SDSCPatcher`,
-  which also copies them to Flatiron, and logs the datasets to `STAGE/register.pqt`. The older revisions are
+  which also copies them to Flatiron, and logs the datasets to `REGISTER_FILE`, next
+  to this script (the quarantine folder belongs to the popeye user and is read-only for datauser). The older revisions are
   protected by release tags, so the registration is forced into the new revision and leaves them untouched. The new
   datasets become the default. Dry by default, `--commit` registers and copies.
 
@@ -44,6 +45,7 @@ OUTPUT_PATH = Path("/mnt/home/owinter/ceph/sync_lag")
 STAGE_ROOTS = [Path("/mnt/sdceph/users/ibl/data/quarantine"), Path("/mnt/ibl/quarantine")]
 STAGE_PATH = next((p for p in STAGE_ROOTS if p.exists()), STAGE_ROOTS[0]).joinpath(f"{REVISION}_probe-sync-lag")
 PIDS = pd.read_csv(Path(__file__).parent.joinpath("pids.csv"))
+REGISTER_FILE = Path(__file__).parent.joinpath(f"{REVISION}_register.pqt")
 H = 0.5  # half-period of the imec sync (s)
 TOL_SHIFT = 0.01  # tolerance on the median spike time shift (s)
 
@@ -157,7 +159,7 @@ def register(pids=None, commit=False, created_by=None):
 
     patcher = SDSCPatcher(get_one())
     staged = pd.read_parquet(STAGE_PATH.joinpath("staged.pqt"))
-    file_register = STAGE_PATH.joinpath("register.pqt")
+    file_register = REGISTER_FILE
     done = pd.read_parquet(file_register) if file_register.exists() else pd.DataFrame(columns=["pid", "eid"])
     todo = staged if not pids else staged[staged.pid.isin(pids)]
     # all the probes of a session are registered together: a session with an excluded or unstaged pid waits
