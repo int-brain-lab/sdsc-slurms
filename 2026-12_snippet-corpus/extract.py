@@ -126,6 +126,57 @@ def stage_raw_files(files: dict[str, Path], staging: Path) -> Path:
     return next(staging.glob("*.ap.cbin"))
 
 
+def histology_from_alyx_source(one: ONE, ins: dict) -> str:
+    """Histology source of an insertion from its best Alyx trajectory, for insertions without spike sorting.
+
+    Parameters
+    ----------
+    one : ONE
+        Connected ONE instance.
+    ins : dict
+        Alyx insertion record.
+
+    Returns
+    -------
+    str
+        resolved, aligned, traced or none.
+    """
+    eq = (ins.get("json") or {}).get("extended_qc") or {}
+    provenances = {t["provenance"] for t in retry(one.alyx.rest, "trajectories", "list", probe_insertion=ins["id"])}
+    if not (ins.get("json") or {}).get("xyz_picks"):
+        return "none"
+    if "Ephys aligned histology track" in provenances and eq.get("alignment_stored"):
+        return "resolved" if eq.get("alignment_resolved") else "aligned"
+    return "traced" if "Histology track" in provenances else "none"
+
+
+def channels_from_alyx(one: ONE, ins: dict, y: np.ndarray) -> dict:
+    """Channel locations along the Alyx track (aligned if available) at the recorded site depths.
+
+    Parameters
+    ----------
+    one : ONE
+        Connected ONE instance.
+    ins : dict
+        Alyx insertion record.
+    y : np.ndarray
+        Axial position of each data row, in um.
+
+    Returns
+    -------
+    dict
+        x, y, z (m), atlas_id, acronym and axial_um, one entry per data row.
+    """
+    from brainbox.io.one import load_channels_from_insertion
+    from iblatlas.atlas import AllenAtlas
+
+    ba = AllenAtlas()
+    xyz = retry(load_channels_from_insertion, ins, depths=y, one=one, ba=ba)
+    atlas_id = ba.get_labels(xyz, mapping="Allen")
+    acronym = ba.regions.id2acronym(atlas_id)
+    return {"x": xyz[:, 0], "y": xyz[:, 1], "z": xyz[:, 2], "atlas_id": atlas_id, "acronym": acronym, "axial_um": y}
+
+
 def write_histology(file_h5: Path, pid: str) -> str:
     """Add the channel locations of an insertion and their provenance to its snippet file.
 
@@ -157,9 +208,12 @@ def write_histology(file_h5: Path, pid: str) -> str:
     }
     session = ins["session_info"]
     ssl = SpikeSortingLoader(one=one, pid=pid)
-    channels = retry(ssl.load_channels)
-    # "alf": resolved locations on file; "" or None: no histology
-    source = {"alf": "resolved", "": "none", None: "none"}.get(ssl.histology, ssl.histology)
+    try:
+        channels = retry(ssl.load_channels)
+        # "alf": resolved locations on file; "" or None: no histology
+        source = {"alf": "resolved", "": "none", None: "none"}.get(ssl.histology, ssl.histology)
+    except KeyError:  # no spike sorting: locations are computed from Alyx along the extractor's geometry
+        channels, source = None, histology_from_alyx_source(one, ins)
     with h5py.File(file_h5, "a") as f:
         rec = f[f"recordings/{pid}"]
         rec.attrs.update(
@@ -172,17 +226,26 @@ def write_histology(file_h5: Path, pid: str) -> str:
         )
         if source == "none":
             return source
-        # Locations are in the order of the spike sorter's channels: map them onto the data rows.
-        raw_ind = channels.get("rawInd")
-        if raw_ind is None:
-            raw_ind = retry(one.load_dataset, ssl.eid, "channels.rawInd.npy", collection=ssl.collection)
-        row_of = {int(r): i for i, r in enumerate(raw_ind)}
-        ind = rec["geometry/ind"][()].astype(int)
-        missing = [i for i in ind if i not in row_of]
-        assert not missing, f"{len(missing)} data channels have no location, e.g. {missing[:5]}"
-        rows = np.array([row_of[i] for i in ind])
-        # the sorter's probe coordinates must match the extractor's geometry
-        np.testing.assert_allclose(np.asarray(channels["axial_um"])[rows], rec["geometry/y"][()], atol=0.5)
+        y = rec["geometry/y"][()]
+        if channels is None:
+            channels = channels_from_alyx(one, ins, y)
+            rows = np.arange(y.size)
+            provenance["loader"] = "brainbox.io.one.load_channels_from_insertion"
+        else:
+            # Locations are in the order of the spike sorter's channels: map them onto the data rows.
+            raw_ind = channels.get("rawInd")
+            if raw_ind is None:
+                raw_ind = retry(one.load_dataset, ssl.eid, "channels.rawInd.npy", collection=ssl.collection)
+            row_of = {int(r): i for i, r in enumerate(raw_ind)}
+            ind = rec["geometry/ind"][()].astype(int)
+            missing = [i for i in ind if i not in row_of]
+            assert not missing, f"{len(missing)} data channels have no location, e.g. {missing[:5]}"
+            rows = np.array([row_of[i] for i in ind])
+        # The sorter's probe coordinates must match the extractor's geometry up to a constant offset: older
+        # sorter outputs put the first NP2 site at 0 um, ibl-neuropixel puts it at 20 um.
+        offset = np.asarray(channels["axial_um"], dtype=float)[rows] - y
+        assert np.ptp(offset) < 0.5, f"sorter and recording site depths differ beyond an offset: {offset[:6]}"
+        provenance["axial_offset_um"] = float(np.median(offset))
         picks = (ins.get("json") or {}).get("xyz_picks")
         histology = Histology(
             channels=ChannelLocations(
