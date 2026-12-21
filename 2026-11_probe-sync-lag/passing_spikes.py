@@ -89,6 +89,8 @@ def correct_table(one, rec, dset):
     for col, ref in (("samples", samples), ("clusters", clusters)) + (() if overwritten else (("times", times),)):
         assert np.array_equal(table[col].to_numpy(), ref[mask]), f"{rec.pid} {collection}: table {col} != spikes[mask]"
     d = new_times[mask] - table["times"].to_numpy()
+    if d.size == 0:  # no good unit: the empty table is registered unchanged, so that every table is superseded
+        return table, np.nan
     shift = float(np.median(d))
     assert abs(shift + rec.k * H) < TOL_SHIFT, f"{rec.pid} {collection}: shift {shift} s, k = {rec.k}"
     if overwritten:  # the times went through the shifted sync: shift constant up to the drift
