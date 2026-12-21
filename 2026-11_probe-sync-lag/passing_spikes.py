@@ -34,6 +34,9 @@ NAME = "passingSpikes.table.pqt"
 OUT_PATH = STAGE_PATH.parent.joinpath(f"{REVISION}_probe-sync-lag_passingSpikes")
 LOG_FILE = OUT_PATH.joinpath("register.pqt")
 EXCLUDED_PIDS = ["7b00f29f-f67f-4fa9-b4c9-e844c44b7b6b"]  # SH011 2020-02-06 probe01, not patched (register.py)
+# MM012 2023-09-01: re-sorted on 2026-12-14 with the identity placeholder sync (times and table consistent, both wrong),
+# not public, waits for its own patch round (overwrite.py, iblalyx scripts/2026-12-17_probe_sync_lag_restore_defaults.py)
+EXCLUDED_EIDS = ["cd12492b-4d28-437e-93ed-485665483cc8"]
 # collections whose spikes.times were corrected in place by overwrite.py (same dataset, no new revision): their table
 # holds the shifted times of the spikes that are now corrected
 OVERWRITTEN = {(r.eid, r.collection) for f in STAGE_PATH.parent.glob(f"{REVISION}_probe-sync-lag_overwrite*.pqt")
@@ -97,7 +100,7 @@ def correct_table(one, rec, dset):
 
 def main(pids=None, commit=False, created_by=None):
     one = get_one()
-    todo = PIDS[~PIDS.pid.isin(EXCLUDED_PIDS)]
+    todo = PIDS[~PIDS.pid.isin(EXCLUDED_PIDS) & ~PIDS.eid.isin(EXCLUDED_EIDS)]
     todo = todo if not pids else todo[todo.pid.isin(pids)]
     rows = []
     for rec in todo.itertuples():
