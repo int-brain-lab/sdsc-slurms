@@ -17,8 +17,9 @@ Steps, on the SDSC host as datauser (`/mnt/ibl`, see ../2026-11_probe-sync-lag/R
     spike times equal the released ones within `TOL_ONSET`;
   - the released spike times are the samples through the released sync (`old_consistent`, reported);
   - the table `times`, `samples` and `clusters` equal the released spikes masked by its clusters, bit for bit;
-  - wheel: cross-correlation of the population rate with the wheel speed after the onset, released and new spike
-    times (`offset_s`, expected ~0 for the new times, see ../2026-11_probe-sync-lag/sync_lag.py).
+  - wheel: cross-correlation of the population rate with the wheel speed on the span of the spikes whose time
+    changes by more than `TOL_WHEEL`, released and new spike times (`offset_s`, expected ~0 for the new times, see
+    ../2026-11_probe-sync-lag/sync_lag.py).
 - `--step register`: registers the staged files with `SDSCPatcher`, one call per session, forced into the new
   revision as the older ones are protected; the new datasets become the default. Logs to `STAGE_PATH/register.pqt`.
   Dry by default, `--commit` registers and copies to Flatiron.
@@ -42,6 +43,7 @@ HERE = Path(__file__).parent
 PIDS = pd.read_csv(HERE.joinpath("pids.csv"))
 STAGE_PATH = Path("/mnt/ibl/quarantine").joinpath(f"{REVISION}_probe-sync-glitches")
 TOL_ONSET = 1e-3  # s, new vs released sync before the glitch onset
+TOL_WHEEL = 0.05  # s, spikes whose time changes by more than this make the span of the wheel check
 DT, SMOOTH, WHEEL_BASELINE = 0.01, 0.05, -0.08  # wheel cross-correlation, as sync_lag.py
 
 
@@ -111,10 +113,14 @@ def stage_pid(one, rec):
              f"{coll}.pre_onset_diff_s": float(np.abs(times_new - times_old)[pre].max()) if pre.any() else np.nan,
              f"{coll}.post_onset_max_diff_s": float(np.abs(times_new - times_old)[~pre].max()) if (~pre).any() else 0.0}
         assert not pre.any() or c[f"{coll}.pre_onset_diff_s"] < TOL_ONSET, f"{rec.pid} {coll}: differs before onset {c}"
-        if (~pre).sum() > 1000:
+        # wheel check on the span of the spikes whose time changes by more than TOL_WHEEL
+        changed = np.abs(times_new - times_old) > TOL_WHEEL
+        c[f"{coll}.changed_span_s"] = float(np.ptp(times_new[changed])) if changed.sum() > 1 else 0.0
+        if changed.sum() > 1000 and c[f"{coll}.changed_span_s"] > 60:
+            span = (times_new >= times_new[changed].min()) & (times_new <= times_new[changed].max())
             max_lag = c[f"{coll}.post_onset_max_diff_s"] + 2
-            post = np.sort(times_old[~pre]), np.sort(times_new[~pre])
-            c[f"{coll}.wheel_offset_old_s"], c[f"{coll}.wheel_offset_new_s"] = (wheel_offset(p, w, max_lag) for p in post)
+            sel = np.sort(times_old[span]), np.sort(times_new[span])
+            c[f"{coll}.wheel_offset_old_s"], c[f"{coll}.wheel_offset_new_s"] = (wheel_offset(x, w, max_lag) for x in sel)
         files[f"{coll}/spikes.times.npy"] = times_new
         for ds_table in default_datasets(one, rec.eid, "passingSpikes.table.pqt", rf"^{coll}$"):
             table = load(ds_table)
