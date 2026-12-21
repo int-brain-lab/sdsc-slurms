@@ -83,7 +83,7 @@ def correct_table(one, rec, dset):
     mask = np.isin(clusters, np.unique(table["clusters"]))
     assert mask.sum() == len(table), f"{rec.pid} {collection}: {mask.sum()} masked spikes, {len(table)} in the table"
     overwritten = (rec.eid, collection) in OVERWRITTEN
-    for col, ref in (("samples", samples), ("clusters", clusters)) + ((() if overwritten else (("times", times),))):
+    for col, ref in (("samples", samples), ("clusters", clusters)) + (() if overwritten else (("times", times),)):
         assert np.array_equal(table[col].to_numpy(), ref[mask]), f"{rec.pid} {collection}: table {col} != spikes[mask]"
     d = new_times[mask] - table["times"].to_numpy()
     shift = float(np.median(d))
