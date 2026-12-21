@@ -99,7 +99,7 @@ def main(pids=None, commit=False, created_by=None):
             file = session.joinpath(dset["collection"], f"#{REVISION}#", NAME)
             file.parent.mkdir(parents=True, exist_ok=True)
             table.to_parquet(file)
-            rows.append({"pid": rec.pid, "eid": rec.eid, "collection": dset["collection"], "old_id": dset["id"],
+            rows.append({"pid": rec.pid, "eid": rec.eid, "collection": dset["collection"], "old_id": dset["url"][-36:],
                          "old_revision": dset["revision"], "n_spikes": len(table), "shift_s": shift, "file": str(file)})
             print(f"{rec.pid} {dset['collection']} (revision {dset['revision']}): {len(table)} spikes, shift {shift:+.4f} s")
     df = pd.DataFrame(rows)
