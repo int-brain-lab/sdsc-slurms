@@ -8,7 +8,9 @@ The table is `spikes[mask]` with mask = the spikes of its clusters, its columns 
 pid of `pids.csv` and each collection holding a default `passingSpikes.table.pqt` (revision R), this script:
 - loads `spikes.times`, `spikes.samples` and `spikes.clusters` of revision R, and `spikes.times` of `REVISION`;
 - checks that the table `times`, `samples` and `clusters` equal the R spikes masked by the table's clusters, bit for
-  bit, and that the masked corrected times are shifted by -k * 0.5 s;
+  bit, and that the masked corrected times are shifted by -k * 0.5 s. For the collections corrected in place by
+  `overwrite.py` (`OVERWRITTEN`), R `spikes.times` are already corrected: the table `times` must be them shifted by
+  k * 0.5 s, up to the drift;
 - writes the table with the corrected `times` into `OUT_PATH/<lab>/Subjects/.../<collection>/#REVISION#/`.
 With `--commit` it registers them with `SDSCPatcher`, forced into the new revision as the older ones are protected, one
 call per session, and logs the datasets to `LOG_FILE`. The new datasets become the default.
@@ -32,6 +34,11 @@ NAME = "passingSpikes.table.pqt"
 OUT_PATH = STAGE_PATH.parent.joinpath(f"{REVISION}_probe-sync-lag_passingSpikes")
 LOG_FILE = OUT_PATH.joinpath("register.pqt")
 EXCLUDED_PIDS = ["7b00f29f-f67f-4fa9-b4c9-e844c44b7b6b"]  # SH011 2020-02-06 probe01, not patched (register.py)
+# collections whose spikes.times were corrected in place by overwrite.py (same dataset, no new revision): their table
+# holds the shifted times of the spikes that are now corrected
+OVERWRITTEN = {(r.eid, r.collection) for f in STAGE_PATH.parent.glob(f"{REVISION}_probe-sync-lag_overwrite*.pqt")
+               for r in pd.read_parquet(f).itertuples()}
+TOL_SPREAD = 1e-3  # s, spread of the shift of the overwritten collections (clock drift)
 
 
 def find_tables(one, rec):
@@ -75,10 +82,14 @@ def correct_table(one, rec, dset):
     assert new_times.size == times.size == samples.size, f"{rec.pid} {collection}: spikes sizes differ"
     mask = np.isin(clusters, np.unique(table["clusters"]))
     assert mask.sum() == len(table), f"{rec.pid} {collection}: {mask.sum()} masked spikes, {len(table)} in the table"
-    for col, ref in (("times", times), ("samples", samples), ("clusters", clusters)):
+    overwritten = (rec.eid, collection) in OVERWRITTEN
+    for col, ref in (("samples", samples), ("clusters", clusters)) + ((() if overwritten else (("times", times),))):
         assert np.array_equal(table[col].to_numpy(), ref[mask]), f"{rec.pid} {collection}: table {col} != spikes[mask]"
-    shift = float(np.median(new_times[mask] - table["times"].to_numpy()))
+    d = new_times[mask] - table["times"].to_numpy()
+    shift = float(np.median(d))
     assert abs(shift + rec.k * H) < TOL_SHIFT, f"{rec.pid} {collection}: shift {shift} s, k = {rec.k}"
+    if overwritten:  # the times went through the shifted sync: shift constant up to the drift
+        assert np.ptp(d) < TOL_SPREAD, f"{rec.pid} {collection}: shift spread {np.ptp(d)} s"
     table = table.copy()
     table["times"] = new_times[mask]
     return table, shift
