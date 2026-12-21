@@ -79,7 +79,7 @@ def wheel_offset(spike_times, wheel, max_lag):
 def stage_pid(one, rec):
     """Check and write the corrected files of one pid, return (files, checks)."""
     raw = f"raw_ephys_data/{rec.pname}"
-    load = lambda d: one.load_dataset(rec.eid, d["name"], collection=d["collection"], revision=d["revision"] or "0")  # noqa: E731
+    load = lambda d: one.load_dataset(rec.eid, d["name"], collection=d["collection"], revision=d["revision"] or "0")
     ds_sync = default_datasets(one, rec.eid, None, rf"^{raw}$")
     ds_sync = {k: [d for d in ds_sync if re.match(rf"^_spikeglx_.*\.{k}\.npy$", d["name"])] for k in ("sync", "timestamps")}
     assert all(len(v) == 1 for v in ds_sync.values()), f"{rec.pid}: released sync {ds_sync}"
@@ -89,10 +89,11 @@ def stage_pid(one, rec):
     assert np.allclose(ts_old[nz, 0] / sync_old[nz, 0], sr, rtol=1e-9), f"{rec.pid}: inconsistent released sampling rate"
     ts_new = np.load(HERE.joinpath("reissue", f"{rec.pid[:8]}_{rec.pname}_sync.timestamps.npy"))
     sync_new = ts_new / np.array([sr, 1.0])
-    # glitch onset, on a 1 s grid over the recording
-    t = np.arange(0, max(sync_old[-1, 0], sync_new[-1, 0]), 1.0)
+    # glitch onset: both syncs are piecewise linear, so their difference is extreme at the union of their knots. The
+    # onset is the knot before the first one where they differ by more than TOL_ONSET: before it they agree within it
+    t = np.unique(np.r_[sync_old[:, 0], sync_new[:, 0]])
     d = np.abs(apply_sync(sync_new, t) - apply_sync(sync_old, t))
-    onset = float(t[np.argmax(d > TOL_ONSET)]) if (d > TOL_ONSET).any() else np.nan
+    onset = float(t[max(np.argmax(d > TOL_ONSET) - 1, 0)]) if (d > TOL_ONSET).any() else np.nan
     checks = {"pid": rec.pid, "sr": sr, "onset_probe_s": onset, "max_sync_diff_s": float(d.max())}
     files = {f"{raw}/{d_['name']}": a for d_, a in ((ds_sync["sync"][0], sync_new), (ds_sync["timestamps"][0], ts_new))}
 
