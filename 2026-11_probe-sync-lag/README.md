@@ -34,7 +34,17 @@ python sync_lag.py --step aggregate        # extract.pqt, wheel.pqt, lists the e
 python decoding.py --stage                 # login node: BWM trials table (saturation flags) from AWS
 sbatch decoding.sbatch                     # 3 full nodes, 544 tasks (408 BWM + 136 pLeft), needs extract
 python decoding.py --aggregate             # decode.pqt
+sbatch register.sbatch [--pids ...]        # popeye genx: checks, copy to quarantine, staged.pqt / excluded.pqt
+python register.py --step register         # SDSC host as datauser: dry run, registration payloads
+python register.py --step register --commit  # new default revision 2026-12-14 on Alyx + Flatiron copy
 ```
+`register.py --step stage` checks each pid (sync fit QC no worse than the release, shift = −k × 0.5 s, `spikes.times`
+and `spikes.samples` in the same revision) and copies its files to
+`/mnt/sdceph/users/ibl/data/quarantine/2026-12-14_probe-sync-lag` (`/mnt/ibl/quarantine/...` on the SDSC host).
+`--step register` registers them with `SDSCPatcher` (forced into `#2026-12-14#` as the older revisions are protected),
+one session at a time once all its pids are staged, and logs the datasets to `register.pqt`. The release and the
+DataNotice are in iblalyx: `releases/2026_Q4_IBL_et_al_probe_sync_lag.py`,
+`scripts/data_notices/2026-12-14_probe_sync_lag.py`.
 Every step skips what is done (`--overwrite` to recompute), failed pids leave `<step>.error`.
 
 ## Checks
